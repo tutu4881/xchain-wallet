@@ -1,0 +1,60 @@
+# Builds the wallet for Windows, macOS and Linux (unsigned for now) and puts the files in a DRAFT release:
+# a draft is visible only to people with access to this repository until someone publishes it.
+# Run by hand (Actions → Build → Run workflow) or by pushing a tag like v0.1.0.
+name: Build
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag for the draft (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make the draft release if it is not there yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "xchain Wallet $TAG" \
+            --notes "Unsigned builds. Windows: on first start choose More info, then Run anyway. macOS: right-click the app, then Open. Linux: AppImage (make it executable), .deb or .tar.gz."
+  build:
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            dist: dist:win
+            files: dist/*.exe
+          - os: macos-latest
+            dist: dist:mac
+            files: dist/*.dmg dist/*.zip
+          - os: ubuntu-latest
+            dist: dist:linux
+            files: dist/*.AppImage dist/*.deb dist/*.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run ${{ matrix.dist }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Add the files to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber ${{ matrix.files }}

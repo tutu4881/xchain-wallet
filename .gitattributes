@@ -1,0 +1,3 @@
+# the contract source must stay byte-for-byte the same, or its build (and on-chain metadata) changes
+contracts/*.sol text eol=lf
+contracts/build/** -text
