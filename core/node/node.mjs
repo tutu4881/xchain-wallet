@@ -7,13 +7,15 @@
 // HTTP — localhost only: the page, the CLI, the wallet. Nodes do not use HTTP between each other.
 
 import http from 'node:http';
+import { BlockList, isIP } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { XNode } from './src/xnode.mjs';
 import { renderSVG } from './src/viz.mjs';
 import { sealKey } from './src/seal.mjs';
 import { mainnetMarker, MAINNET_AT } from './src/mainnet.mjs';
-import { fmt, count } from './src/ranges.mjs';
+import { count } from './src/ranges.mjs';
 import { senderOf, outputsOf } from './src/x.mjs';
 import { PROTOCOL_VERSION, TICKER, UNIT } from './src/params.mjs';
 import { addressOf as addressOfPub } from './src/crypto.mjs';
@@ -84,6 +86,21 @@ function readBody(req, limit = 1_000_000) {
   });
 }
 
+// A public node is asked the same things all day (dashboards, explorers), and the balances, stakes and rewards in these
+// answers mean reading the whole ledger several times. So it works them out once per seal, and again after 10 s (peers,
+// rounds and what waits for a seal change in between); everybody who asks meanwhile gets the same answer.
+const SHARED_MS = 10_000;
+const shared = new Map(); // what → { h, at, value }
+function once(what, make, ms = SHARED_MS) {
+  if (!PUBLIC) return make();
+  const h = node.seals.length, now = performance.now(), had = shared.get(what);
+  if (had && had.h === h && now - had.at < ms) return had.value;
+  const value = make();
+  shared.set(what, { h, at: now, value });
+  return value;
+}
+const stakeNow = () => once('stake', () => node.stakeInfo());
+
 function status() {
   const L = node.lattice;
   const pick = (ids) => [...ids].filter((id) => node.pool.has(id)).map((id) => ({ id, text: node.describe(node.pool.get(id)) }));
@@ -97,7 +114,7 @@ function status() {
     pending: node.pendingIds().length,
     consensus: node.consensus.info(),
     mainnet: mainnet(),
-    stake: node.stakeInfo(),
+    stake: stakeNow(),
     seals: node.seals.slice(-6).map((_, j) => node.sealEntry(node.seals.length - Math.min(6, node.seals.length) + j)).reverse().map(({ seal, votes }) => ({
       h: seal.h, xs: seal.xs.length, votes: votes?.length ?? 0, round: seal.r,
       proposer: node.consensus.vname(seal.proposer), time: seal.time,
@@ -116,15 +133,14 @@ function status() {
     peers: [...node.p2p.peers.values()].map((p) => ({ id: p.name, key: p.id, addr: p.addr, port: p.port, outbound: p.outbound, ip: p.ip, validator: p.validator ? node.validatorName(p.validator) : null })),
     p2pId: node.p2p.id, announce: node.p2p.announce,
     known: [...node.p2p.known],
-    balances: allNames().map((w) => {
-      const b = L.balance(w.address);
-      return { name: w.name, count: b.count, ranges: fmt(b.ranges) };
-    }),
+    // amounts only: the unit ranges of an account with many rewards run to hundreds of KB (see /account/<address>)
+    // the slowest part (the whole ledger for each name), so a public node counts them once per seal
+    balances: once('balances', () => allNames().map((w) => ({ name: w.name, count: L.balance(w.address).count })), 120_000),
     events: node.events.slice(-14).reverse(),
   };
 }
 
-// Audit: there used to be Access-Control-Allow-Origin: * here — any site in a browser could switch the node off (/offline).
+// There used to be Access-Control-Allow-Origin: * here — any site in a browser could switch the node off (/offline).
 // Now: only requests to 127.0.0.1/localhost (protection from DNS rebinding) and only from the pages of xchain nodes themselves.
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
 const LOCAL_ORIGIN = /^http:\/\/(127\.0\.0\.1|localhost):91\d\d$/;
@@ -142,14 +158,25 @@ const findMainnet = !DEV && !TESTNET ? mainnetMarker(MAINNET_AT) : MAINNET_TEST_
 const mainnet = () => (findMainnet ? findMainnet(node.seals) : null);
 const LISTEN_PORT = PUBLIC && process.env.PORT ? Number(process.env.PORT) : Number(process.env.XCHAIN_HTTP_PORT) || 9100 + k;
 
-// Who is calling. Audit 2026-12: the FIRST X-Forwarded-For entry is whatever the client wrote there (proxies add theirs
-// at the end), so a limit keyed by it was skipped by sending a new header each time. Now: the header the proxy in front
-// sets and overwrites (XCHAIN_IP_HEADER; default cf-connecting-ip, which Cloudflare always replaces — a node behind
-// no Cloudflare sets XCHAIN_IP_HEADER=none), else the LAST X-Forwarded-For entry (added by the proxy next to us),
-// else the socket. Behind Cloudflare, an address that skips it (another domain of the host) still lets a client write
-// that header itself: remove such domains from a public node.
+// Who is calling, for the limits. The first X-Forwarded-For entry is whatever the client wrote there, so it is not used.
+// XCHAIN_IP_HEADER: the header the proxy in front sets and overwrites (default cf-connecting-ip, which Cloudflare always
+// replaces; none = no such proxy). Without it: the last X-Forwarded-For entry, added by the proxy next to us, else the socket.
+// XCHAIN_PEER_HEADER: where the host writes the address that connected to it (x-real-ip on many hosts). With it,
+// cf-connecting-ip counts only when that address is Cloudflare's: a client that goes around Cloudflare can write
+// any cf-connecting-ip it likes, so it is counted by its own address.
 const IP_HEADER = (process.env.XCHAIN_IP_HEADER ?? 'cf-connecting-ip').trim().toLowerCase();
+const PEER_HEADER = (process.env.XCHAIN_PEER_HEADER ?? '').trim().toLowerCase();
+const CLOUDFLARE = new BlockList(); // https://www.cloudflare.com/ips/
+for (const r of ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+  '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14',
+  '172.64.0.0/13', '131.0.72.0/22', '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32',
+  '2a06:98c0::/29', '2c0f:f248::/32']) {
+  const [net, bits] = r.split('/');
+  CLOUDFLARE.addSubnet(net, Number(bits), net.includes(':') ? 'ipv6' : 'ipv4');
+}
 function clientIp(req) {
+  const peer = PEER_HEADER ? String(req.headers[PEER_HEADER] ?? '').trim() : '';
+  if (peer && !(isIP(peer) && CLOUDFLARE.check(peer, isIP(peer) === 6 ? 'ipv6' : 'ipv4'))) return peer.slice(0, 64);
   const own = IP_HEADER && IP_HEADER !== 'none' ? String(req.headers[IP_HEADER] ?? '').trim() : '';
   if (own) return own.slice(0, 64);
   const xff = String(req.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -230,8 +257,18 @@ const server = http.createServer((req, res) => {
 async function handle(req, res) {
   const origin = req.headers.origin;
   const send = (code, body, type = 'application/json; charset=utf-8') => {
-    res.writeHead(code, { 'content-type': type });
-    res.end(typeof body === 'string' ? body : JSON.stringify(body));
+    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    const head = { 'content-type': type };
+    // a public node pays for every byte it sends: larger answers go compressed to whoever can read that
+    if (PUBLIC && text.length > 1024) {
+      res.appendHeader('Vary', 'Accept-Encoding');
+      if (/\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/i.test(req.headers['accept-encoding'] ?? '')) {
+        res.writeHead(code, { ...head, 'content-encoding': 'gzip' });
+        return res.end(gzipSync(text));
+      }
+    }
+    res.writeHead(code, head);
+    res.end(text);
   };
   if (!PUBLIC && !LOCAL_HOST.test(req.headers.host ?? '')) return send(403, { error: '127.0.0.1 only' });
   if (tooMany(req, req.method === 'POST')) return send(429, { error: 'too many requests' });
@@ -250,7 +287,7 @@ async function handle(req, res) {
   if (PUBLIC && (url.pathname === '/offline' || url.pathname.startsWith('/debug') || url.pathname === '/lattice.svg' || url.pathname === '/')) return send(404, { error: 'no such path' });
   try {
     if (route === 'GET /') return send(200, readFileSync(join(ROOT, 'net.html'), 'utf8'), 'text/html; charset=utf-8');
-    if (route === 'GET /status') return send(200, status());
+    if (route === 'GET /status') return send(200, once('status', status));
     // The console wallet and its installers, from the newest signed release this node keeps (src/update.mjs):
     //   irm https://<node>/x | iex  ·  curl -fsSL https://<node>/x.sh | sh  ·  GET /wallet/xchain.mjs, /wallet/xchain-cli.json
     // The files are signed by the release key; the installers check that, so serving them needs no trust in this node.
@@ -266,7 +303,7 @@ async function handle(req, res) {
       const rejected = new Set([...node.dead].filter(([, w]) => w === 'rejected').map(([id]) => id));
       return send(200, renderSVG(node.lattice, nameOf, { final: node.final.xs, rejected }), 'image/svg+xml; charset=utf-8');
     }
-    if (route === 'GET /validators') return send(200, { ...node.stakeInfo(), keys: listValidatorKeys() });
+    if (route === 'GET /validators') return send(200, { ...stakeNow(), keys: listValidatorKeys() });
     if (route === 'GET /seals') {
       const last = Number(url.searchParams.get('last') ?? 0); // ?last=12 — only the latest (for the panel)
       const want = Number.isSafeInteger(last) && last > 0 ? last : PUBLIC ? 200 : node.seals.length;
@@ -300,7 +337,7 @@ async function handle(req, res) {
     }
     // Short public network figures (bots, console, counters): height, last seal, holders, set.
     if (route === 'GET /stats') {
-      const s = node.stakeInfo();
+      const s = stakeNow();
       const last = node.seals.length ? node.sealEntry(node.seals.length - 1)?.seal : null;
       return send(200, {
         net: node.lattice.net, ticker: TICKER, unit: UNIT, main: !DEV && !TESTNET, testnet: TESTNET,

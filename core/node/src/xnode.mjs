@@ -40,10 +40,10 @@ import { isRandOp, checkRandOp, applyRand, emptyRands } from './rand.mjs';
 import { SNAP_EVERY, writeSnapshot, readSnapshot, restoreState, finalIdsOf, stateDigest } from './snapshot.mjs';
 
 const MAX_ORPHANS = 500;
-// Audit 2026-12 (C-3): payouts of deals and of token actions a proposer takes into one seal (each kind), so a seal of
+// Payouts of deals and of token actions a proposer takes into one seal (each kind), so a seal of
 // ours stays well inside the mint limit (src/seal.mjs). The rest wait for the next seal, a few seconds later.
 const PAYOUTS_PER_KIND = 10;
-const MAX_RAND_WAITING = 300;   // audit 2026-12 (C-2): randomness records waiting for a seal at once
+const MAX_RAND_WAITING = 300;   // randomness records waiting for a seal at once
 const ORPHAN_TTL = 5 * 60_000;
 const MAX_IDS = 2000;
 // Objects a peer asked for go out one by one, while it reads them.
@@ -129,7 +129,7 @@ export class XNode extends EventEmitter {
     this.store = file ? new Store(file) : null; // append-only journals (src/store.mjs)
     this.sealPos = [];               // i → where the seal lies in the journal
     this.keepVotes = 64;             // votes of only the latest seals — in memory, the rest on disk
-    // Memory (December 2026): a seal is ~20 KB, almost all of it the author's hybrid key (twice: proposer and mint.v)
+    // Memory: a seal is ~20 KB, almost all of it the author's hybrid key (twice: proposer and mint.v)
     // and its signature u. Older seals keep in memory one shared copy of each validator key and no u — sealEntry()
     // reads the whole seal from the journal when it is served. 24 000 seals: ~500 MB → ~30 MB.
     this.keyCopies = new Map();
@@ -609,7 +609,7 @@ export class XNode extends EventEmitter {
       return { status: 'invalid', error: 'time in the future' };
     }
     if (isEvidence(o)) return this.#receiveEvidence(o, from, src);
-    // Automatic difficulty — for ALL objects with work (audit: before, only for X). What we asked for ourselves
+    // Automatic difficulty — for ALL objects with work (before, only for X). What we asked for ourselves
     // (needed to check a seal) is taken with the base work.
     if (!this.loading) {
       const now = Date.now();
@@ -624,9 +624,9 @@ export class XNode extends EventEmitter {
           return { status: 'rejected', error: `not enough work: ${got} bits, the network asks for ${need} now (GET /work)`, need };
         }
       }
-      // Audit: a profile and protection settings cost only work — every new key could flood memory.
+      // A profile and protection settings cost only work — every new key could flood memory.
       // Now — only from accounts that already have something under a seal (≥ 1 XPC), or from validators.
-      // Audit 2026-12 (C-2): randomness records too (they were open to any new key), and at most MAX_RAND_WAITING
+      // Randomness records too (they were open to any new key), and at most MAX_RAND_WAITING
       // of them wait at once (each new one is checked against all waiting ones). Node policy: seal rules do not change,
       // and an action asked for to check a seal is always taken.
       if ((isProfile(o) || isGuard(o) || isRandOp(o)) && isPub(o.from) && !this.asked.has(id)) {
@@ -699,7 +699,7 @@ export class XNode extends EventEmitter {
     if (nicks.get(n.name) !== seller) bad(`the seller no longer owns @${n.name}`);
     if (n.give !== null && nicks.get(n.give) !== owner) bad(`you do not own @${n.give} to give in exchange`);
     const buyerOld = nickOf.get(owner);
-    // Audit: the deadline goes by the seal time (before, by the time the buyer writes into the X — it could be «wound back»).
+    // The deadline goes by the seal time (before, by the time the buyer writes into the X — it could be «wound back»).
     if (t > n.expires) bad('the offer has expired');
     if (XNode.nickVer(nicks, n.name) !== n.ver) bad(`the offer is void: @${n.name} has changed owner since`);
     nicks.delete(n.name);
@@ -1515,7 +1515,7 @@ export class XNode extends EventEmitter {
     }
   }
 
-  // Incident 2026-11-30: on loading, a transfer that spends a reward (a mint of a seal below the checkpoint) is read
+  // On loading, a transfer that spends a reward (a mint of a seal below the checkpoint) is read
   // before the seals and waits as an orphan; nothing woke it, the load stopped one seal short, and the node then sealed
   // a different seal at that height. Objects a seal of our own journal names are checked again here — by now their
   // parents are final. Several passes: a parent may itself be an orphan named by the same seal.
@@ -1582,7 +1582,7 @@ export class XNode extends EventEmitter {
   }
 
   // What can be sealed now: evidence of offences, timely undos, transfers whose window has passed.
-  // Audit 2026-12 (C-2): the limit holds for EVERY kind. Before, only transfers counted: with more than MAX_SEAL_XS
+  // The limit holds for EVERY kind. Before, only transfers counted: with more than MAX_SEAL_XS
   // other actions waiting (randomness records cost only work, from any new key) every proposal broke the seal size rule,
   // nobody could propose a valid seal and the network stopped.
   sealCandidates(limit = 500) {
@@ -1860,7 +1860,7 @@ export class XNode extends EventEmitter {
     // A recovery whose delay has passed and which the owner did not cancel: all free tokens of the account (not staked
     // and not still being unlocked) move to the new address — just like the fee: burn and mint the same amount.
     // The nick moves too. Order — by address (the same in all nodes).
-    // Everything the chain pays by itself at this time shares MAX_DUE_LINES lines; what does not fit stays due (C-3).
+    // Everything the chain pays by itself at this time shares MAX_DUE_LINES lines; what does not fit stays due.
     const recs = [];
     let due = MAX_DUE_LINES;
     let next0 = this.final.maxToken + 1 + amount + fees;
@@ -2173,7 +2173,7 @@ export class XNode extends EventEmitter {
 
   // ───────────── disk ─────────────
 
-  // Audit: before, the whole node file was rewritten after EVERY object (the more history, the slower —
+  // Before, the whole node file was rewritten after EVERY object (the more history, the slower —
   // a handy flooding target). Now — no more than once a second. If the node crashes, it catches up
   // the last second from peers (they have the seals and objects).
   #save() {
@@ -2266,12 +2266,12 @@ export class XNode extends EventEmitter {
     if (i >= 0 && this.sealPos[i] && (this.seals[i].votes || this.seals[i].seal.u !== undefined)) this.#slim(i);
   }
 
-  // Audit: dropped transfers and outdated profile versions stayed in memory forever. No seal refers
+  // Dropped transfers and outdated profile versions stayed in memory forever. No seal refers
   // to them, so after 10 min they are cleaned up.
   #prune() {
     const old = Date.now() - 10 * 60_000;
     let n = 0;
-    // The target of any undo is kept: without it a new node cannot check a seal with the undo (found 2026-11-25).
+    // The target of any undo is kept: without it a new node cannot check a seal with the undo.
     const undoTargets = new Set([...this.pool.values()].filter(isUndo).map((u) => u.target));
     for (const [id, o] of this.pool) {
       if ((this.firstSeen.get(id) ?? 0) > old || undoTargets.has(id)) continue;
@@ -2356,14 +2356,14 @@ export class XNode extends EventEmitter {
           if (this.seals.length === snap.h) {
             try { restoreState(this, snap, (id) => this.pool.get(id)); this.lastSnapAt = snap.h; }
             catch (err) { stopped = `checkpoint: ${err.message}`; break; }
-            // Incident 2026-12-07: the working lattice still held the pre-checkpoint state, so an X in the very first seal
+            // The working lattice still held the pre-checkpoint state, so an X in the very first seal
             // after the checkpoint (spending rewards and an earlier X from below it) stayed an orphan and the load stopped.
             this.#rebuild();
             this.#adoptOrphans([...this.orphans.keys()]);
           }
           continue;
         }
-        // A seal for a height we already have: a line of a branch this node once sealed by mistake (incident 2026-11-30).
+        // A seal for a height we already have: a line of a branch this node once sealed by mistake.
         // Skip it — the journal gets rewritten without such lines below.
         if (e.seal && e.seal.h <= this.seals.length) { strays++; continue; }
         try { this.#applyStored(e.seal, e.votes, false); } catch (err) {

@@ -29,7 +29,7 @@ const bad = (m) => { throw new XError(m); };
 
 export const MAX_SEAL_XS = 2000;
 // Lines of a seal's mint: rewards, the fee, payouts of deals and swaps, refunds, recoveries.
-// Audit 2026-12 (C-3): the limit was 64 and nothing kept the content below it. 65 payouts waiting together, or a validator
+// The limit was 64 and nothing kept the content below it. 65 payouts waiting together, or a validator
 // with 64 delegators, and no valid seal could be made. And what the chain pays by itself (recoveries, hash locks, scheduled
 // and shared payments that fall due) could not even wait: above 64 at one moment the network would stop for good.
 // Now: at most MAX_REWARD_LINES reward lines, at most MAX_DUE_LINES of what is due (the rest goes with the next seals),

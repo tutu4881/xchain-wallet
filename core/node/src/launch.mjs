@@ -23,7 +23,7 @@ export const POOL_TOKENS = SUPPLY - CURVE_TOKENS;
 export const VX0 = 1_706_000n;                      // 1,706 XPC (units: 1 XPC = 1000)
 export const VT0 = 1_073_000_000n * U;
 export const POOL_FEE_BPS = 30n;                    // 0.3 % stays in the pool
-export const MAX_FEE_BPS = 2000;                    // a service takes at most 20 % (owner decision 2026-11-30)
+export const MAX_FEE_BPS = 2000;                    // a service takes at most 20 %
 export const DEFAULT_CFG = { feeBps: 100, authorBps: 3000 }; // 1 % to the service, 30 % of it to the author
 export const MAX_CURVES = 100_000;
 

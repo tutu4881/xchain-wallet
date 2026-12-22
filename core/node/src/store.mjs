@@ -8,7 +8,7 @@
 //   nodeK.snap.json    — checkpoint: the whole final state at height h (src/snapshot.mjs)
 //   nodeK.seals.idx.jsonl — index of the seals below the checkpoint (see extendIndex): a start reads it instead of the journal
 //
-// Seal journal compression (November 2026). A main-network seal is 65 KB, 26 KB of it the same
+// Seal journal compression. A main-network seal is 65 KB, 26 KB of it the same
 // validator public keys (author, reward, every vote), and signatures written as hex (twice as long as bytes).
 // Now a seal line is { c: 2, e: compressed entry }:
 //   • a validator key is written into the journal once as a line { K: key }, after that — «~k<number>»
@@ -61,7 +61,7 @@ export class Store {
   #fd(path) {
     if (this.fds[path] === undefined) {
       let size = existsSync(path) ? statSync(path).size : 0;
-      // Audit 2026-12: a write cut off by a crash or a power cut leaves a last line without "\n". The loader skips it,
+      // A write cut off by a crash or a power cut leaves a last line without "\n". The loader skips it,
       // but the next append glued onto it, and that made a damaged line in the MIDDLE of the journal: every later start
       // stopped loading there. The unfinished tail is cut off before the first append.
       if (size > 0) {
@@ -145,7 +145,7 @@ export class Store {
     return this.#decode(buf.toString('utf8'));
   }
 
-  // ── index of old seals (December 2026) ──
+  // ── index of old seals ──
   // A start used to read and parse the whole journal (1 GB, 65 KB a seal, almost all of it votes) twice, though from the
   // seals below the checkpoint it only needs their content. The network stands still while node1 starts, and the file
   // stays in the system's cache. The index holds those seals without votes and signatures, with their place in the journal.

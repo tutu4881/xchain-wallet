@@ -12,7 +12,7 @@ export const TICKER = 'XPC';
 // The protocol version this code understands. The network moves to a new version by a vote (src/gov.mjs);
 // after that a node with old code stops and asks to be updated.
 export const PROTOCOL_VERSION = Number(process.env.XCHAIN_PROTOCOL ?? 5); // 5: fair missed turns (MISS_VERSION below) · 4: hash locks (atomic swaps) and multisig vaults · 2: atomic swaps (token offer / take / cancel) · 3: open protocol — no ranks, refundable deposits, launchpads and relays of anyone, shared payments
-// Missed turns from protocol 5 (audit L-5). Before: every round that did not end in a seal was a miss for its author,
+// Missed turns from protocol 5. Before: every round that did not end in a seal was a miss for its author,
 // also when the whole network stood still (a validator with over 1/3 of stake offline), so honest validators could be
 // benched for someone else's outage. From protocol 5:
 //   • a seal that needed STALL_ROUNDS failed rounds or more counts for nobody: the network was waiting, not one validator;

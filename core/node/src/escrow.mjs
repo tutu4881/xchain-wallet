@@ -64,7 +64,7 @@ const bad = (m) => { throw new XError(m); };
 export const ESCROW_TTL = 10 * 60_000;            // an action that waited over 10 min is not taken
 export const MAX_ESCROW_DAYS = 365;
 export const MAX_OPEN_ESCROWS = 10_000;           // so deals cannot flood memory
-// From protocol 5 (audit M-4): a deal, a hash lock or a scheduled payment holds at least MIN_HELD, and there is room for
+// From protocol 5: a deal, a hash lock or a scheduled payment holds at least MIN_HELD, and there is room for
 // ten times more of them. Before, 10,000 of them with 0.001 XPC each (10 XPC in all) took every place for up to a year.
 export const HELD_VERSION = 5, MIN_HELD = 1000, MAX_OPEN_HELD = 100_000;
 const roomFor = (open, a, ctx, why) => {
@@ -366,7 +366,7 @@ function pay(sp, v, t, escrows, ctx) {
 }
 
 // Locks whose time ran out by the seal time t: the XPC go back to the payer (deterministic, in id order).
-// room — how many payouts this seal may still carry; the rest stay open and go with the next seals (audit C-3).
+// room — how many payouts this seal may still carry; the rest stay open and go with the next seals.
 export function expireLocks(escrows, t, payouts, room = Infinity) {
   for (const e of [...escrows.values()].filter((x) => x.type === 'htlc' && x.status === 'open' && t >= x.until).sort((a, b) => (a.id < b.id ? -1 : 1))) {
     if (room-- <= 0) return;

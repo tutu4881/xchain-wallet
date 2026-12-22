@@ -19,7 +19,7 @@ const ENTROPY_BYTES = 32;
 const CODE_BYTES = ENTROPY_BYTES + 2;                   // + checksum
 const CODE_CHARS = Math.ceil((CODE_BYTES * 8) / 5);     // 55
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // Crockford base32: no I, L, O, U
-// Audit: N was 2^15; the current recommendation (OWASP) is 2^17. Old files open with their own N.
+// N was 2^15; the current recommendation (OWASP) is 2^17. Old files open with their own N.
 const SCRYPT = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 const NAME_RE = /^[a-z0-9_-]{1,32}$/i;
 export const MIN_PASSWORD = 8;

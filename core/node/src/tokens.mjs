@@ -59,7 +59,7 @@ export const MAX_SPLIT_PARTS = 50;
 export const MAX_SPLIT_DAYS = 90;
 export const MAX_OPEN_SPLITS = 100_000;
 export const MAX_SPLITS_PER_CREATOR = 100;
-export const MAX_UNSPLIT_PAYERS = 100;          // the creator cancels a payment with at most this many payers (audit C-3)
+export const MAX_UNSPLIT_PAYERS = 100;          // the creator cancels a payment with at most this many payers
 // The id of an account's launchpad and of its messenger relay (one of each per account).
 export const padIdOf = (address) => hash(`xchain/pad/v1|${address}`).slice(0, 16);
 const LAUNCH_OPS = new Set(['launch', 'buy', 'sell', 'swap', 'lpcfg']);
@@ -423,7 +423,7 @@ function applyOpen(o, who, t, st, ctx, take) {
 }
 
 // At every seal (open protocol): shared payments whose time ran out return every payment, in creation order.
-// room — how many payouts this seal may still carry (audit C-3). A payment with more payers than that is returned in
+// room — how many payouts this seal may still carry. A payment with more payers than that is returned in
 // parts: `refunded` counts the payers already paid back, and it stays open until everyone is.
 export function expireSplits(st, t, payouts, room = Infinity) {
   if (!st.splits) return;

@@ -58,7 +58,7 @@ export function nickExtraWork(nick, rules) {
 
 // ───────────── the seller's offer ─────────────
 
-// ver — the nick's «version» at signing time: grows each time the nick changes owner. Audit: without it an old
+// ver — the nick's «version» at signing time: grows each time the nick changes owner. Without it an old
 // «to anyone» offer became valid again if the seller ever bought the nick back.
 const offerDigest = (net, o) => hash(canon({ kind: 'xchain/nick-offer', net, name: o.name, price: o.price, give: o.give, buyer: o.buyer, expires: o.expires, ver: o.ver }));
 

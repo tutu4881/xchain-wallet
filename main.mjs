@@ -23,7 +23,7 @@ const PAGE = join(HERE, 'renderer', 'index.html');
 const PAGE_URL = pathToFileURL(PAGE).href;
 const VERSION = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')).version;
 
-// development only: a debugging port for the automated UI checks (tools/drive.mjs); never in a packaged build
+// development only: a debugging port for the automated UI checks; never in a packaged build
 if (!app.isPackaged && process.env.XCHAIN_WALLET_DEBUG_PORT) {
   app.commandLine.appendSwitch('remote-debugging-port', String(Number(process.env.XCHAIN_WALLET_DEBUG_PORT)));
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // keep painting when covered, for screenshots

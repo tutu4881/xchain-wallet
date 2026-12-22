@@ -9,7 +9,7 @@
 //      a signature of the handshake fingerprint with the identity key — a peer cannot be swapped in the middle.
 //   peer id = the first 16 hex of SHA-256 of its identity key (not the name it gave itself).
 //
-// Node identity ↔ validator key (November 2026): a node with a validator key sends VALID right after AUTH —
+// Node identity ↔ validator key: a node with a validator key sends VALID right after AUTH —
 // a signature by the validator key (hybrid Ed25519 + ML-DSA-87) over «network + this node's identity key».
 // The peer checks it and knows for sure: this very validator is on the other end (not just anyone calling itself «node1»).
 // The signature is bound to the identity key, so someone else's VALID cannot be forwarded — AUTH proves the identity key is theirs.

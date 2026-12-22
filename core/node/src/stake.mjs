@@ -94,7 +94,7 @@ export function split(amount, shares) {
 // Seal reward to validator v: commission % — to the validator's address, the rest — to those who staked on it.
 // Integer weights: validator — commission × stake, delegator — (100 − commission) × their units (sum = 100 × stake).
 // Tokens are new numbers starting from startId. Returns [{ to, ranges }].
-// At most maxLines lines (audit C-3): beyond that the smallest shares of this seal go to the validator's line.
+// At most maxLines lines: beyond that the smallest shares of this seal go to the validator's line.
 export function rewardOuts(L, { validator, amount, commission, startId, maxLines = Infinity }) {
   if (amount <= 0) return [];
   const e = stakesOf(L).get(validator);

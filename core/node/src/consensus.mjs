@@ -38,13 +38,13 @@ const LATER_PEER_BYTES = 4 * 1048576;
 const FUTURE_BYTES = 64 * 1048576; // certificates waiting for their turn (see #onFinal)
 const SYNC_TARGET_MS = 60_000;     // a peer's word that the chain is longer holds this long
 const LATE_KEEP = 64;           // seals for which late final votes are remembered (for the «signed» view): those whose votes are in memory
-// Audit 2026-12 (C-1): rounds further ahead than the next one. A validator may only be a little ahead of us, but one with
+// Rounds further ahead than the next one. A validator may only be a little ahead of us, but one with
 // any stake could sign votes and proposals for millions of future rounds: every node kept them all and passed them on,
 // so a single validator could run every node out of memory. Now each validator gets this many such messages per height.
 // Enough to follow a network that is far ahead (> 1/3 of stake in one round makes us jump there at once).
 const MAX_AHEAD = 16;
-const MAX_FUTURE_SEALS = 200;   // audit: how many «future» certificates we keep (before — no limit)
-const SEALGET_EVERY = 1000;     // audit: SEALGET from one peer — no more than once a second
+const MAX_FUTURE_SEALS = 200;   // how many «future» certificates we keep (before — no limit)
+const SEALGET_EVERY = 1000;     // SEALGET from one peer — no more than once a second
 const SEALGET_REPEAT_MS = 30_000; // the same range to the same peer — at most every 30 s
 // What this node spends on serving history to others: XCHAIN_SYNC_PEER_MB (per peer per hour, default 200 — a full sync
 // is ~130 MB) and XCHAIN_SYNC_DAY_MB (all peers per day, default 1500).
@@ -57,7 +57,7 @@ export class SignJournal {
   constructor(file) {
     this.file = file;
     this.signed = new Map();
-    this.damaged = false; // audit M-1: a journal that does not read → a pause before signing again (see #blocked)
+    this.damaged = false; // a journal that does not read → a pause before signing again (see #blocked)
     this.blockH = null;
     this.since = Date.now();
     if (file && existsSync(file)) {
@@ -86,7 +86,7 @@ export class SignJournal {
     this.#save(h);
     return true;
   }
-  // Audit 2026-12: the LOCK goes into the journal too, before the final vote that follows it. Before, it lived only in
+  // The LOCK goes into the journal too, before the final vote that follows it. Before, it lived only in
   // memory: a validator that gave a final vote and restarted (an update, a crash) forgot it and could back other content
   // in a later round of the same height — with enough such restarts two seals of one height could both get > 2/3.
   // Now a restarted validator comes back locked on the same content (and knows the seal, to propose it again).
@@ -101,7 +101,7 @@ export class SignJournal {
   #save(h) {
     for (const [kk] of this.signed) if (+kk.split('|')[0] < h - 50) this.signed.delete(kk);
     if (this.file) {
-      // audit M-1: flushed to disk before the vote goes out (a power cut right after must not lose it)
+      // flushed to disk before the vote goes out (a power cut right after must not lose it)
       const tmp = this.file + '.tmp';
       const fd = openSync(tmp, 'w');
       try { writeSync(fd, JSON.stringify([...this.signed])); fsyncSync(fd); } finally { closeSync(fd); }
@@ -115,7 +115,7 @@ export class Consensus {
   constructor(node, { key, journal = null }) {
     this.node = node;
     this.key = key ?? null;
-    // Audit: the journal of signed votes on disk. Without it a validator restarted in the middle of a round
+    // The journal of signed votes on disk. Without it a validator restarted in the middle of a round
     // could sign another vote of the same round — and get a «double vote» penalty while being honest.
     this.journal = new SignJournal(journal);
     this.later = [];          // messages of the next height — handled after the seal
@@ -248,7 +248,7 @@ export class Consensus {
       case 'SEALGET': {
         if (!Number.isSafeInteger(m.from) || m.from < 1) { this.node.p2p.strike(peer, 'bad SEALGET'); return true; }
         if (m.from > this.node.seals.length) return true; // nothing to give (and nothing to count)
-        if (Date.now() - (this.lastSealGet.get(peer) ?? 0) < SEALGET_EVERY) return true; // audit: otherwise each request — up to 100 seals in reply
+        if (Date.now() - (this.lastSealGet.get(peer) ?? 0) < SEALGET_EVERY) return true; // otherwise each request — up to 100 seals in reply
         if (this.node.p2p.room && !this.node.p2p.room(peer)) return true; // it has not read the last answer yet
         // A peer that keeps asking for the same seals is stuck (it cannot apply them): answering again only burns
         // bandwidth. A syncing peer moves `from` forward; the same `from` is answered again only after a pause.
@@ -344,7 +344,7 @@ export class Consensus {
         if (tooBig({ xs: list, mint: d.mint })) throw new Error(`${list.length} objects and ${d.mint.outs.length} payouts do not fit into one seal`);
         return d;
       };
-      // Audit C-3: if the waiting objects cannot make a valid seal, whatever the reason, the network must not stand still:
+      // If the waiting objects cannot make a valid seal, whatever the reason, the network must not stand still:
       // an empty seal goes out when one is due.
       try { ({ mint, next } = draft(xs)); } catch (e) {
         node.log(`cannot draft a seal: ${e.message}`);
@@ -420,7 +420,7 @@ export class Consensus {
       }
     }
     this.node.p2p.broadcast({ t: 'PROPOSE', seal }, from);
-    // Audit: before, a node «jumped» straight to the proposal's round. An attacking validator proposed a seal
+    // Before, a node «jumped» straight to the proposal's round. An attacking validator proposed a seal
     // for round 500 — and everyone due to propose in rounds 0–499 counted as «missed their turn» and was paused.
     // Now we move to a newer round only by our own timer or when > 1/3 of the stake is already there (votes).
     this.#tryPrevote();
@@ -468,7 +468,7 @@ export class Consensus {
     if (!vote || !Number.isSafeInteger(vote.h)) { if (from) this.node.p2p.strike(from, 'bad vote'); return; }
     if (vote.h < this.height) { this.#onLateVote(vote, from); return; }
     if (vote.h > this.height) { this.#defer('VOTE', vote, from); return; }
-    if (Number.isSafeInteger(vote.r) && vote.r > this.cur.r + 1 && this.#aheadVotes(vote.voter) >= MAX_AHEAD) return; // C-1, before the signature check
+    if (Number.isSafeInteger(vote.r) && vote.r > this.cur.r + 1 && this.#aheadVotes(vote.voter) >= MAX_AHEAD) return; // before the signature check
     try { checkVote(vote, this.#ctx(vote.h)); } catch (e) { if (from) this.node.p2p.strike(from, e.message); return; }
     const rk = `${vote.r}|${vote.kind}`;
     const byKey = this.votes.get(rk) ?? new Map();
@@ -499,7 +499,7 @@ export class Consensus {
     this.#checkRound(vote.r, vote.seal);
   }
 
-  // Messages of rounds after the next one that are already kept from this signer (C-1).
+  // Messages of rounds after the next one that are already kept from this signer.
   #aheadVotes(voter) {
     let n = 0;
     for (const [rk, byKey] of this.votes) {
@@ -518,7 +518,7 @@ export class Consensus {
   // A final vote that came after the seal was already sealed. A certificate keeps only the votes up to the quorum,
   // so a validator that answers a moment later is never in it. For display only («who signed»): kept in memory for
   // the last LATE_KEEP seals, never relayed, never part of a certificate, no effect on consensus.
-  // Audit 2026-12: only seals whose votes are still in memory — before, any peer could make the node read a seal from
+  // Only seals whose votes are still in memory — before, any peer could make the node read a seal from
   // disk with each message — and a vote with a bad signature counts against the peer that sent it.
   #onLateVote(vote, from) {
     if (vote.kind !== 'com' || vote.h < this.height - LATE_KEEP || vote.h > this.node.seals.length) return;
@@ -543,7 +543,7 @@ export class Consensus {
     const set = this.#set();
     if (!set) return;
     const q = quorumWeight(set);
-    // Incident 2026-11-30: peers echo our own old votes from a branch we left; they are validly signed and can reach
+    // Peers echo our own old votes from a branch we left; they are validly signed and can reach
     // the quorum. Lock or commit only on a known proposal that continues OUR chain.
     const prop = this.proposals.get(key);
     if (prop && prop.prev !== this.node.lastSealId()) return;
@@ -583,7 +583,7 @@ export class Consensus {
     if (ctx) {
       try { checkSeal(seal, ctx); checkCertificate(seal, votes, ctx); } catch (e) { if (from) this.node.p2p.strike(from, e.message); return; }
     }
-    // Audit: only the near future and no more than MAX_FUTURE_SEALS (before, foreign «seals of height 10^9» piled up without limit).
+    // Only the near future and no more than MAX_FUTURE_SEALS (before, foreign «seals of height 10^9» piled up without limit).
     if (seal.h > have + MAX_SEALGET || (this.future.size >= MAX_FUTURE_SEALS && !this.future.has(seal.h))) {
       if (from) this.node.p2p.send(from, { t: 'SEALGET', from: have + 1 });
       return;

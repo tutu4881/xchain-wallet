@@ -1,6 +1,6 @@
 {
  "from": "xchain",
- "commit": "8d5fc2a49c49",
+ "commit": "5d80ce5e4c12",
  "files": [
   "sdk/xchain.mjs",
   "sdk/xcrypto.mjs",
